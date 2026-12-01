@@ -1789,7 +1789,15 @@ document.querySelectorAll(".community-diff-card").forEach((btn) => {
 document.getElementById("btn-exit-community")?.addEventListener("click", exitCommunitySet);
 
 // --- ログデータ管理 --------------------------------------------------------
-const sessionId = Math.random().toString(36).substring(2, 10);
+const SESSION_ID_STORAGE_KEY = "pictocode_session_id";
+let sessionId = "";
+try {
+  sessionId = localStorage.getItem(SESSION_ID_STORAGE_KEY) || "";
+} catch (_) {}
+if (!sessionId) {
+  sessionId = Math.random().toString(36).substring(2, 10);
+  try { localStorage.setItem(SESSION_ID_STORAGE_KEY, sessionId); } catch (_) {}
+}
 const displaySessionEl = document.getElementById("display-session-id");
 if (displaySessionEl) displaySessionEl.textContent = sessionId;
 const modalSessionEl = document.getElementById("modal-session-id");
