@@ -41,6 +41,13 @@
     <div class="pictogram-stage" id="pictogram-stage" style="position: relative;">
       <div class="speech-bubble" id="speech-bubble"></div>
       <div class="coord-tooltip" id="coord-tooltip" style="display:none; position:absolute; top:0; left:0; pointer-events:none; background:var(--ink-soft); color:white; padding:4px 8px; border-radius:4px; font-size:12px; font-weight:bold; z-index:100; font-family:monospace;">X: 0, Y: 0</div>
+      <div class="demo-banner" id="demo-banner" hidden>
+        <span class="demo-banner-text" id="demo-banner-text">🎬 お手本の動きを再生中（正解コード非表示）</span>
+        <div class="demo-banner-actions">
+          <button type="button" class="demo-banner-btn" id="btn-demo-banner-replay" hidden>🔄 もう一度</button>
+          <button type="button" class="demo-banner-btn" id="btn-demo-banner-restore">↩ 戻す</button>
+        </div>
+      </div>
       <!-- SVGはJSが描画 -->
     </div>
     <div class="stage-controls">
@@ -76,7 +83,14 @@
       <div id="challenge-body">
         <div class="challenge-title" id="challenge-title"></div>
         <div class="challenge-text" id="challenge-text"></div>
-        <div class="challenge-hint" id="challenge-hint" hidden></div>
+        <div class="challenge-hint" id="challenge-hint" hidden>
+          <div class="challenge-hint-text" id="challenge-hint-text"></div>
+          <div class="challenge-hint-more" id="challenge-hint-more">
+            <button type="button" class="btn ghost challenge-btn challenge-hint-motion-btn" id="btn-challenge-motion-hint">🎬 さらにヒント：お手本の動きを見る</button>
+            <button type="button" class="btn ghost challenge-btn" id="btn-challenge-motion-restore" hidden>↩ 自分の表示に戻す</button>
+            <span class="challenge-hint-motion-note" id="challenge-hint-motion-note">※ 正解コードは見せずに動きだけ再生します</span>
+          </div>
+        </div>
         <div class="challenge-actions" style="margin-top:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px;">
           <div style="display:flex; gap:5px;">
             <button class="btn ghost challenge-btn" id="btn-challenge-prev">◀ 前の問題</button>
@@ -570,7 +584,7 @@ EMOTION 喜び"></textarea>
         </div>
         <div class="manual-point-box" style="margin-top:10px; border-left-color: #f59e0b;">
           <strong>💡 ヒントと 🏳️ ギブアップの活用</strong>
-          <p>解き方に迷ったら「💡 ヒント」ボタンで手がかりを確認できます。どうしても解けない場合は「🏳️ ギブアップ」を押すと模範解答を確認でき、そのまま次の問題へ進むことができます。</p>
+          <p>解き方に迷ったら「💡 ヒント」ボタンで手がかりを確認できます。それでもわからないときは、ヒント内の「🎬 さらにヒント：お手本の動きを見る」で正解コードを見ずに動きだけ確認できます。どうしても解けない場合は「🏳️ ギブアップ」を押すと模範解答を確認できます。</p>
         </div>
         <div class="manual-point-box" style="margin-top:10px; border-left-color: #8b5cf6;">
           <strong>🧩 命令を組み合わせて使うコツ（LETとIFなど）</strong>

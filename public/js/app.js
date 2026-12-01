@@ -24,6 +24,15 @@ const challengeResult = document.getElementById("challenge-result");
 const challengeTitle = document.getElementById("challenge-title");
 const challengeText = document.getElementById("challenge-text");
 const challengeHint = document.getElementById("challenge-hint");
+const challengeHintText = document.getElementById("challenge-hint-text");
+const challengeHintMore = document.getElementById("challenge-hint-more");
+const btnChallengeMotionHint = document.getElementById("btn-challenge-motion-hint");
+const btnChallengeMotionRestore = document.getElementById("btn-challenge-motion-restore");
+const challengeHintMotionNote = document.getElementById("challenge-hint-motion-note");
+const demoBanner = document.getElementById("demo-banner");
+const demoBannerText = document.getElementById("demo-banner-text");
+const btnDemoBannerReplay = document.getElementById("btn-demo-banner-replay");
+const btnDemoBannerRestore = document.getElementById("btn-demo-banner-restore");
 const btnChallengePrev = document.getElementById("btn-challenge-prev");
 const btnChallengeNext = document.getElementById("btn-challenge-next");
 const btnChallengeHint = document.getElementById("btn-challenge-hint");
@@ -134,16 +143,38 @@ if (btnChallengeModalClose) {
   btnChallengeModalClose.addEventListener("click", closeChallengeEditor);
 }
 
-let currentState = {
-  pose: createInitialPose(),
-  emotion: "NORMAL",
-  penDown: false,
-  penPath: [],
-  penColor: "#2B2B2E",
-  items: [],
-  walkPhase: undefined,
-  walkDir: 1,
-};
+function createEmptyStageState() {
+  return {
+    pose: createInitialPose(),
+    emotion: "NORMAL",
+    penDown: false,
+    penPath: [],
+    penColor: "#2B2B2E",
+    items: [],
+    walkPhase: undefined,
+    walkDir: 1,
+  };
+}
+
+function cloneStageState(state) {
+  if (!state) return createEmptyStageState();
+  return {
+    pose: { ...(state.pose || createInitialPose()) },
+    emotion: state.emotion || "NORMAL",
+    penDown: Boolean(state.penDown),
+    penPath: Array.isArray(state.penPath) ? state.penPath.map((p) => ({ ...p })) : [],
+    penColor: state.penColor || "#2B2B2E",
+    items: Array.isArray(state.items) ? state.items.map((item) => ({ ...item })) : [],
+    walkPhase: state.walkPhase,
+    walkDir: state.walkDir ?? 1,
+  };
+}
+
+let currentState = createEmptyStageState();
+let isDemoMode = false;
+let isDemoPlaying = false;
+let userSavedState = null;
+let demoRunId = 0;
 
 function draw() {
   stage.querySelectorAll("svg").forEach((el) => el.remove());
@@ -183,6 +214,11 @@ function showSpeech(text) {
   showSpeech._t = setTimeout(() => speechBubble.classList.remove("visible"), 1400);
 }
 
+function clearSpeechBubble() {
+  clearTimeout(showSpeech._t);
+  speechBubble.classList.remove("visible");
+}
+
 const interpreter = new Interpreter({
   onPoseChange: (state) => {
     currentState = state;
@@ -193,6 +229,7 @@ const interpreter = new Interpreter({
   onDone: async () => {
     btnRun.disabled = false;
     btnStop.disabled = true;
+    updateDemoUI();
     addLogHistory("プログラムの実行が完了しました", "done");
     await evaluateCurrentChallenge();
   },
@@ -200,6 +237,144 @@ const interpreter = new Interpreter({
     handleCommandLog(cmd, details);
   }
 });
+
+// さらにヒント用：正解コードを表示せずにピクトグラムの動きだけ再生する専用インタプリタ
+const demoInterpreter = new Interpreter({
+  onPoseChange: (state) => {
+    if (!isDemoMode) return;
+    currentState = state;
+    draw();
+  },
+  onConsole: (msg, level) => {
+    if (level === "error") {
+      appendConsole(`お手本アニメーションの再生エラー: ${msg}`, "error");
+    }
+  },
+  onSpeak: showSpeech,
+  onDone: () => {},
+  onCommandExecuted: () => {},
+});
+
+function updateDemoUI() {
+  const challenge = typeof CHALLENGES !== "undefined" ? CHALLENGES[currentChallengeIndex] : null;
+  const hasSample = Boolean(challenge && challenge.sample && challenge.sample.trim());
+
+  if (challengeHintMore) {
+    challengeHintMore.hidden = false;
+  }
+
+  if (btnChallengeMotionHint) {
+    btnChallengeMotionHint.disabled = !hasSample || interpreter._running;
+    btnChallengeMotionHint.classList.toggle("is-playing", isDemoPlaying);
+    if (!hasSample) {
+      btnChallengeMotionHint.textContent = "🎬 お手本データなし";
+    } else if (isDemoPlaying) {
+      btnChallengeMotionHint.textContent = "⏹ お手本の再生を止める";
+    } else if (isDemoMode) {
+      btnChallengeMotionHint.textContent = "🔄 もう一度お手本の動きを見る";
+    } else {
+      btnChallengeMotionHint.textContent = "🎬 さらにヒント：お手本の動きを見る";
+    }
+  }
+
+  if (btnChallengeMotionRestore) {
+    btnChallengeMotionRestore.hidden = !isDemoMode;
+  }
+
+  if (challengeHintMotionNote) {
+    challengeHintMotionNote.textContent = hasSample
+      ? "※ 正解コードは見せずに動きだけ再生します"
+      : "※ この問題にはお手本コードが登録されていません";
+  }
+
+  if (demoBanner) {
+    demoBanner.hidden = !isDemoMode;
+    demoBanner.classList.toggle("is-playing", isDemoPlaying);
+  }
+  if (demoBannerText) {
+    demoBannerText.textContent = isDemoPlaying
+      ? "🎬 お手本の動きを再生中（正解コード非表示）"
+      : "🎬 お手本の結果を表示中（正解コード非表示）";
+  }
+  if (btnDemoBannerReplay) {
+    btnDemoBannerReplay.hidden = !isDemoMode || isDemoPlaying || !hasSample;
+  }
+  if (btnDemoBannerRestore) {
+    btnDemoBannerRestore.textContent = isDemoPlaying ? "⏹ 停止して戻す" : "↩ 戻す";
+  }
+}
+
+function exitDemoMode({ restore = true } = {}) {
+  demoRunId += 1;
+  if (demoInterpreter._running) {
+    demoInterpreter.stop();
+  }
+  const wasDemo = isDemoMode || isDemoPlaying;
+  isDemoPlaying = false;
+  isDemoMode = false;
+  clearSpeechBubble();
+
+  if (wasDemo) {
+    if (restore && userSavedState) {
+      currentState = userSavedState;
+    } else if (restore) {
+      currentState = createEmptyStageState();
+    }
+    userSavedState = null;
+    draw();
+  } else {
+    userSavedState = null;
+  }
+
+  if (!interpreter._running) {
+    btnRun.disabled = false;
+    btnStop.disabled = true;
+  }
+  updateDemoUI();
+}
+
+async function playMotionHint() {
+  if (interpreter._running) return;
+  const challenge = CHALLENGES[currentChallengeIndex];
+  const sampleCode = challenge?.sample?.trim();
+  if (!sampleCode) {
+    appendConsole("この問題には再生できるお手本が登録されていません。", "warn");
+    return;
+  }
+
+  if (isDemoPlaying) {
+    demoInterpreter.stop();
+    return;
+  }
+
+  if (!isDemoMode) {
+    userSavedState = cloneStageState(currentState);
+  }
+
+  demoRunId += 1;
+  const runId = demoRunId;
+  isDemoMode = true;
+  isDemoPlaying = true;
+  clearSpeechBubble();
+  currentState = createEmptyStageState();
+  draw();
+
+  btnRun.disabled = true;
+  btnStop.disabled = false;
+  updateDemoUI();
+  appendConsole("🎬 さらにヒント：お手本の動きを再生します（正解コードは非表示）", "info");
+
+  try {
+    await demoInterpreter.run(sampleCode);
+  } finally {
+    if (runId === demoRunId) {
+      isDemoPlaying = false;
+      btnRun.disabled = false;
+      btnStop.disabled = true;
+      updateDemoUI();
+    }
+  }
+}
 
 draw();
 
@@ -234,6 +409,11 @@ function insertAtCursor(text) {
 
 // --- 実行制御 -----------------------------------------------------------
 btnRun.addEventListener("click", async () => {
+  if (isDemoPlaying) return;
+  if (isDemoMode) {
+    exitDemoMode({ restore: false });
+  }
+
   // 実行のたびに今回の統計情報をリセットする（送信用）
   currentRunStats = {
     emotions: { "JOY": 0, "SAD": 0, "ANGRY": 0, "SURPRISE": 0, "NORMAL": 0 },
@@ -243,30 +423,33 @@ btnRun.addEventListener("click", async () => {
   
   btnRun.disabled = true;
   btnStop.disabled = false;
+  updateDemoUI();
   addLogHistory("プログラムの実行を開始します", "start");
   await interpreter.run(codeInput.value);
+  if (!interpreter._running) {
+    btnRun.disabled = false;
+    btnStop.disabled = true;
+    updateDemoUI();
+  }
 });
 
 btnStop.addEventListener("click", () => {
+  if (isDemoPlaying) {
+    demoInterpreter.stop();
+    return;
+  }
   interpreter.stop();
 });
 
 btnReset.addEventListener("click", () => {
+  exitDemoMode({ restore: false });
   interpreter.stop();
   interpreter.reset();
-  currentState = {
-    pose: createInitialPose(),
-    emotion: "NORMAL",
-    penDown: false,
-    penPath: [],
-    penColor: "#2B2B2E",
-    items: [],
-    walkPhase: undefined,
-    walkDir: 1,
-  };
+  currentState = createEmptyStageState();
   draw();
   btnRun.disabled = false;
   btnStop.disabled = true;
+  updateDemoUI();
 });
 
 btnClear.addEventListener("click", () => {
@@ -693,6 +876,8 @@ function renderChallenge() {
   const challenge = CHALLENGES[currentChallengeIndex];
   if (!challenge || !challengeTitle) return;
 
+  exitDemoMode({ restore: true });
+
   const qid = challenge.qid || challenge.id || `Q-${currentChallengeIndex + 1}`;
   const qidBadge = document.getElementById("challenge-qid-badge");
   if (qidBadge) {
@@ -703,11 +888,14 @@ function renderChallenge() {
   challengeCount.textContent = `問題 ${currentChallengeIndex + 1}/${CHALLENGES.length}`;
   challengeTitle.textContent = challenge.title;
   challengeText.textContent = challenge.text;
-  challengeHint.textContent = challenge.hint;
+  if (challengeHintText) {
+    challengeHintText.textContent = challenge.hint || "ヒントテキストはありません。下のボタンからお手本の動きを確認できます。";
+  }
   btnChallengePrev.disabled = currentChallengeIndex === 0;
   btnChallengeNext.disabled = currentChallengeIndex === CHALLENGES.length - 1;
   updatePracticeModeUI();
   applySavedChallengeProgress(challenge);
+  updateDemoUI();
   recordCurrentChallengeToHistory();
 }
 
@@ -813,6 +1001,23 @@ btnChallengeNext?.addEventListener("click", () => {
 btnChallengeHint?.addEventListener("click", () => {
   challengeHint.hidden = !challengeHint.hidden;
   btnChallengeHint.textContent = challengeHint.hidden ? "💡 ヒント" : "ヒント非表示";
+  saveCurrentChallengeProgress();
+});
+
+btnChallengeMotionHint?.addEventListener("click", () => {
+  playMotionHint();
+});
+
+btnChallengeMotionRestore?.addEventListener("click", () => {
+  exitDemoMode({ restore: true });
+});
+
+btnDemoBannerReplay?.addEventListener("click", () => {
+  playMotionHint();
+});
+
+btnDemoBannerRestore?.addEventListener("click", () => {
+  exitDemoMode({ restore: true });
 });
 
 const btnChallengeToggle = document.getElementById("btn-challenge-toggle");
@@ -1877,7 +2082,7 @@ const coordTooltip = document.getElementById("coord-tooltip");
   }
 
   function onPointerDown(e) {
-    if (interpreter._running) return;
+    if (interpreter._running || isDemoPlaying) return;
     const coord = toSvgCoord(e);
     if (!coord) return;
 
@@ -1943,7 +2148,7 @@ const coordTooltip = document.getElementById("coord-tooltip");
   window.addEventListener("touchend", onPointerUp);
 
   stageEl.addEventListener("mouseover", (e) => {
-    if (interpreter._running) return;
+    if (interpreter._running || isDemoPlaying) return;
     if (isOnPictogram(e) || getItemIndex(e) >= 0) stageEl.style.cursor = "grab";
   });
   stageEl.addEventListener("mouseout", () => {

@@ -210,6 +210,67 @@ body {
   opacity: 1;
 }
 
+.demo-banner {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(30, 30, 34, 0.88);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+
+.demo-banner[hidden] {
+  display: none;
+}
+
+.demo-banner.is-playing {
+  background: rgba(139, 107, 181, 0.92);
+}
+
+.demo-banner-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.demo-banner-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.demo-banner-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.demo-banner-btn[hidden] {
+  display: none;
+}
+
 .stage-controls {
   display: flex;
   gap: 8px;
@@ -350,8 +411,43 @@ body {
   color: var(--ink);
   background: rgba(232, 163, 61, 0.15);
   border-left: 3px solid var(--accent-joy);
-  padding: 4px 8px;
+  padding: 6px 8px;
   border-radius: 0 4px 4px 0;
+}
+
+.challenge-hint[hidden] {
+  display: none;
+}
+
+.challenge-hint-more {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(43, 43, 46, 0.18);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.challenge-hint-more[hidden] {
+  display: none;
+}
+
+.challenge-hint-motion-btn {
+  background: #fff !important;
+  border-color: var(--accent-surprise) !important;
+  color: var(--accent-surprise) !important;
+  font-weight: 700;
+}
+
+.challenge-hint-motion-btn.is-playing {
+  background: var(--accent-surprise) !important;
+  color: #fff !important;
+}
+
+.challenge-hint-motion-note {
+  font-size: 10px;
+  color: var(--ink-soft);
 }
 
 .challenge-actions {
