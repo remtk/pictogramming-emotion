@@ -2341,9 +2341,8 @@ if (stageEl && coordTooltip) {
   });
 })();
 
-// --- 初回起動チュートリアル --------------------------------------------
+// --- 起動時チュートリアル ------------------------------------------------
 (function setupFirstRunTutorial() {
-  const STORAGE_KEY = "pictocode_tutorial_done";
   const root = document.getElementById("tutorial-root");
   const spotlight = document.getElementById("tutorial-spotlight");
   const card = document.getElementById("tutorial-card");
@@ -2433,16 +2432,13 @@ if (stageEl && coordTooltip) {
     render();
   }
 
-  function closeTutorial(markDone) {
+  function closeTutorial() {
     root.hidden = true;
-    if (markDone) {
-      try { localStorage.setItem(STORAGE_KEY, "1"); } catch (_) {}
-    }
   }
 
   btnNext?.addEventListener("click", () => {
     if (index >= steps.length - 1) {
-      closeTutorial(true);
+      closeTutorial();
       return;
     }
     index += 1;
@@ -2454,15 +2450,11 @@ if (stageEl && coordTooltip) {
       render();
     }
   });
-  btnSkip?.addEventListener("click", () => closeTutorial(true));
+  btnSkip?.addEventListener("click", closeTutorial);
   document.getElementById("btn-tutorial-trigger")?.addEventListener("click", openTutorial);
   window.addEventListener("resize", () => {
     if (!root.hidden) highlight(steps[index]);
   });
 
-  let seen = false;
-  try { seen = localStorage.getItem(STORAGE_KEY) === "1"; } catch (_) {}
-  if (!seen) {
-    requestAnimationFrame(() => openTutorial());
-  }
+  requestAnimationFrame(() => openTutorial());
 })();
