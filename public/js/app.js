@@ -650,7 +650,7 @@ function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-codeInput.value = SAMPLES.emotion;
+codeInput.value = "";
 codeInput?.addEventListener("input", saveCurrentChallengeProgress);
 
 // --- デフォルト問題の定義 ----------------------------------------------------
@@ -809,6 +809,7 @@ function applySavedChallengeProgress(challenge) {
   const saved = challengeProgress[key];
   if (!saved) {
     setChallengeResult("未実行");
+    if (codeInput) codeInput.value = "";
     if (challengeHint) challengeHint.hidden = true;
     if (btnChallengeHint) btnChallengeHint.textContent = "💡 ヒント";
     if (challengeGiveup) challengeGiveup.hidden = true;
