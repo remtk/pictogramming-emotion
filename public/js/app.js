@@ -233,8 +233,6 @@ function insertAtCursor(text) {
 
 // --- 実行制御 -----------------------------------------------------------
 btnRun.addEventListener("click", async () => {
-  consolePanel.innerHTML = "";
-  
   // 実行のたびに今回の統計情報をリセットする（送信用）
   currentRunStats = {
     emotions: { "JOY": 0, "SAD": 0, "ANGRY": 0, "SURPRISE": 0, "NORMAL": 0 },
@@ -266,7 +264,6 @@ btnReset.addEventListener("click", () => {
     walkDir: 1,
   };
   draw();
-  consolePanel.innerHTML = "";
   btnRun.disabled = false;
   btnStop.disabled = true;
 });
