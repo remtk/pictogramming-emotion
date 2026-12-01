@@ -467,6 +467,7 @@ function escapeHtml(s) {
 }
 
 codeInput.value = SAMPLES.emotion;
+codeInput?.addEventListener("input", saveCurrentChallengeProgress);
 
 // --- デフォルト問題の定義 ----------------------------------------------------
 const DEFAULT_CHALLENGES = [
@@ -532,6 +533,7 @@ let practiceMode = "default"; // default | community
 let practiceDifficulty = null;
 let defaultPracticeSnapshot = null;
 let defaultPracticeIndex = 0;
+const LEARNING_STATE_STORAGE_KEY = "pictocode_learning_state_v1";
 
 const DIFFICULTY_LABELS = { "1": "初級", "2": "中級", "3": "上級" };
 
@@ -548,6 +550,62 @@ function currentResultStatus() {
   return "";
 }
 
+// 復元が終わるまでは保存しない。
+// 起動直後の描画で空の状態を保存してしまい、前回のデータを上書きして消していたため。
+let learningStateReady = false;
+
+function persistLearningState() {
+  if (!learningStateReady) return;
+  const state = {
+    practiceMode,
+    practiceDifficulty,
+    currentChallengeIndex,
+    defaultPracticeIndex,
+    challengeProgress,
+    challengeTrialCounts,
+    solvedHistory: Array.from(sessionHistory.solvedMap.values()),
+    createdList: sessionHistory.createdList,
+    communityChallenges: practiceMode === "community" ? CHALLENGES : null,
+  };
+  try {
+    localStorage.setItem(LEARNING_STATE_STORAGE_KEY, JSON.stringify(state));
+  } catch (_) {}
+}
+
+function restoreLearningState() {
+  let state = null;
+  try {
+    state = JSON.parse(localStorage.getItem(LEARNING_STATE_STORAGE_KEY) || "null");
+  } catch (_) {}
+  if (!state || typeof state !== "object") return;
+
+  if (state.challengeProgress && typeof state.challengeProgress === "object") {
+    Object.assign(challengeProgress, state.challengeProgress);
+  }
+  if (state.challengeTrialCounts && typeof state.challengeTrialCounts === "object") {
+    Object.assign(challengeTrialCounts, state.challengeTrialCounts);
+  }
+  if (Array.isArray(state.solvedHistory)) {
+    state.solvedHistory.forEach((item) => {
+      if (item?.qid) sessionHistory.solvedMap.set(item.qid, item);
+    });
+  }
+  if (Array.isArray(state.createdList)) {
+    sessionHistory.createdList.push(...state.createdList);
+  }
+
+  if (state.practiceMode === "community" && Array.isArray(state.communityChallenges) && state.communityChallenges.length > 0) {
+    defaultPracticeSnapshot = CHALLENGES.map((challenge) => ({ ...challenge }));
+    defaultPracticeIndex = Number.isInteger(state.defaultPracticeIndex) ? state.defaultPracticeIndex : 0;
+    practiceMode = "community";
+    practiceDifficulty = state.practiceDifficulty || null;
+    CHALLENGES.splice(0, CHALLENGES.length, ...state.communityChallenges);
+  }
+
+  const savedIndex = Number.isInteger(state.currentChallengeIndex) ? state.currentChallengeIndex : 0;
+  currentChallengeIndex = Math.max(0, Math.min(savedIndex, CHALLENGES.length - 1));
+}
+
 function saveCurrentChallengeProgress() {
   const challenge = CHALLENGES[currentChallengeIndex];
   if (!challenge) return;
@@ -559,6 +617,7 @@ function saveCurrentChallengeProgress() {
     hintShown: !!(challengeHint && !challengeHint.hidden),
     giveupShown: !!(challengeGiveup && !challengeGiveup.hidden),
   };
+  persistLearningState();
 }
 
 function applySavedChallengeProgress(challenge) {
@@ -626,6 +685,7 @@ function recordCurrentChallengeToHistory() {
     setIndex: currentChallengeIndex,
     practiceMode: practiceMode,
   });
+  persistLearningState();
 }
 
 function renderChallenge() {
@@ -965,6 +1025,7 @@ async function evaluateCurrentChallenge() {
     historyItem.resultStatus = passed ? "pass" : "fail";
     sessionHistory.solvedMap.set(qid, historyItem);
   }
+  persistLearningState();
 
   sendChallengeLog({
     questionNumber: qNumber,
@@ -1239,6 +1300,7 @@ btnChallengeAdd?.addEventListener("click", async () => {
       difficulty: DIFFICULTY_LABELS[newChallenge.difficulty] || "通常",
       createdAt: new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
     });
+    persistLearningState();
 
     // バンクリストを更新
     if (typeof loadQuestionBank === "function") {
@@ -1416,7 +1478,15 @@ btnChallengeDelete?.addEventListener("click", async () => {
 });
 
 // 起動時にサーバーから問題を読み込み、再描画
-loadChallengesFromStorage().then(() => renderChallenge());
+loadChallengesFromStorage().catch(() => {}).then(() => {
+  try {
+    restoreLearningState();
+  } catch (e) {
+    console.warn("学習状態の復元に失敗しました:", e);
+  }
+  learningStateReady = true; // ここから保存を有効にする
+  renderChallenge();
+});
 
 // --- 問題バンク管理（管理者用） ------------------------------------------
 const KIND_LABELS = {
