@@ -41,10 +41,13 @@ export class Interpreter {
     this.emotion = "NORMAL";
     this.penDown = false;
     this.penPath = [];
+    this.penSegments = [];
     this.penColor = "#2B2B2E";
     this.items = [];
     this.vars = {};
     this.executionTrace = [];
+    this.repeatCounts = [];
+    this.usedIf = false;
     this.walkPhase = undefined; // 歩行モーション位相（0〜1、未定義で通常姿勢＝正面ピクトグラム表示）
     this.walkDir = 1; // 歩行中の向き（1=右向き、-1=左向き）
     this._stopRequested = false;
@@ -238,11 +241,15 @@ export class Interpreter {
       if (this._stopRequested) throw new StopRequested();
       if (node.type === "REPEAT") {
         const n = Math.round(this.evalExpr(node.count));
+        if (node.body && node.body.length > 0) {
+          this.repeatCounts.push(n);
+        }
         for (let k = 0; k < n; k++) {
           if (this._stopRequested) throw new StopRequested();
           await this._execBlock(node.body);
         }
       } else if (node.type === "IF") {
+        this.usedIf = true;
         let condVal;
         try {
           condVal = this.evalExpr(node.cond);
@@ -384,6 +391,18 @@ export class Interpreter {
     const dy = x * Math.sin(bodyRad) + y * Math.cos(bodyRad);
 
     this.onCommandExecuted("MOVE", { x, y, dx, dy, penDown: this.penDown });
+
+    if (this.penDown && (Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6)) {
+      const sx = this.pose.x || 0;
+      const sy = this.pose.y || 0;
+      this.penSegments.push({
+        x1: sx,
+        y1: sy,
+        x2: sx + dx,
+        y2: sy + dy,
+        color: this.penColor || "#2B2B2E",
+      });
+    }
 
     if (!animate) {
       this.pose.x = (this.pose.x || 0) + dx;
@@ -711,8 +730,12 @@ export class Interpreter {
       pose: { ...interpreter.pose },
       emotion: interpreter.emotion,
       penDown: interpreter.penDown,
+      penSegments: [...interpreter.penSegments],
       items: [...interpreter.items],
       trace: [...(interpreter.executionTrace || [])],
+      repeatCounts: [...interpreter.repeatCounts],
+      usedVars: Object.keys(interpreter.vars),
+      usedIf: interpreter.usedIf,
     };
   }
 }

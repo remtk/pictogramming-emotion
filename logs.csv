@@ -840,3 +840,58 @@ EMOTION JOY 0"
 EMOTION JOY 0"
 2026-12-01T06:17:45.725Z,r7ndoxxi,2,[Q-002] セリフを表示しよう,1,正解,"// 問題2: セリフを表示しよう
 SP ""こんにちは"""
+2026-12-01T06:39:04.507Z,y6stavls,1,[Q-312-3] 【上級】だんだん小さくなる縮小スパイラル,1,不正解,"// 感情サンプル：喜び→驚き→悲しみと遷移する
+EMOTION 喜び 0.8
+SP ""やったー！""
+WAIT 1
+EMOTION 驚き 0.5
+SP ""えっ！？""
+WAIT 1
+EMOTION 悲しみ 1
+SP ""そんな…""
+WAIT 1
+EMOTION 普通 0.6"
+2026-12-01T07:28:09.426Z,y6stavls,4,【中級】一辺60の正三角形を描こう,0,ギブアップ,"// 感情サンプル：喜び→驚き→悲しみと遷移する
+EMOTION 喜び 0.8
+SP ""やったー！""
+WAIT 1
+EMOTION 驚き 0.5
+SP ""えっ！？""
+WAIT 1
+EMOTION 悲しみ 1
+SP ""そんな…""
+WAIT 1
+EMOTION 普通 0.6"
+2026-12-01T07:30:17.619Z,y6stavls,4,[Q-221-3] 【中級】一辺60の正三角形を描こう,1,不正解,"PEN DOWN
+MW 60 0 0.3
+R BODY 120
+MW 60 0 0.3
+R BODY 120
+MW 60 0 0.3
+R BODY 120
+PEN UP"
+2026-12-01T07:31:10.720Z,y6stavls,4,[Q-221-3] 【中級】一辺60の正三角形を描こう,2,正解,"PEN DOWN
+REPEAT 3
+  R BODY 120
+  MW 60 0 0.3
+END
+PEN UP"
+2026-12-01T07:31:33.185Z,y6stavls,4,[Q-221-3] 【中級】一辺60の正三角形を描こう,3,正解,"PEN DOWN
+REPEAT 3
+  MW -60 0 0.3
+  R BODY 120
+END
+PEN UP"
+2026-12-01T07:31:48.269Z,y6stavls,4,[Q-221-3] 【中級】一辺60の正三角形を描こう,4,正解,"PEN DOWN
+REPEAT 3
+  MW 60 0 0.3
+  R BODY -120
+END
+PEN UP"
+2026-12-01T07:32:05.498Z,y6stavls,4,[Q-221-3] 【中級】一辺60の正三角形を描こう,5,正解,"R BODY 90
+PEN DOWN
+REPEAT 3
+  MW 60 0 0.3
+  R BODY 120
+END
+PEN UP"

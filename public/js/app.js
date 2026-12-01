@@ -1,5 +1,6 @@
 import { renderSVG, EMOTIONS, createInitialPose, normalizeCode } from "./pictogram.js";
 import { Interpreter } from "./interpreter.js";
+import { evaluateChallengeSubmission } from "./judge.js";
 
 // -------------------- API base URL 設定 --------------------
 // Netlify のリダイレクト設定により /api/question-bank が自動的に
@@ -710,178 +711,6 @@ function renderChallenge() {
   recordCurrentChallengeToHistory();
 }
 
-function normalizeSpeech(text) {
-  if (text === undefined || text === null) return "";
-  return String(text)
-    .replace(/^["'「『]+|["'」』]+$/g, "") // 前後のクォートや鉤括弧除去
-    .replace(/[\s\u3000]/g, "")           // 空白文字除去
-    .replace(/[！!？?。、,.・]/g, "")     // 句読点・感嘆符の軽微な差異を許容
-    .toLowerCase();
-}
-
-function matchTraceItem(tItem, uItem) {
-  if (tItem.type !== uItem.type) return false;
-  if (tItem.type === "ROTATE") {
-    return tItem.part === uItem.part;
-  }
-  if (tItem.type === "MOVE") {
-    // 移動の方向（正負）が一致しているかを検証（右→上 などの順序違いを正しく判定）
-    const signXMatches = Math.sign(tItem.x || 0) === Math.sign(uItem.x || 0);
-    const signYMatches = Math.sign(tItem.y || 0) === Math.sign(uItem.y || 0);
-    return signXMatches && signYMatches;
-  }
-  if (tItem.type === "SPEAK") {
-    if (tItem.text !== undefined && uItem.text !== undefined) {
-      return normalizeSpeech(tItem.text) === normalizeSpeech(uItem.text);
-    }
-    return true;
-  }
-  if (tItem.type === "EMOTION") {
-    return tItem.emotion === uItem.emotion;
-  }
-  if (tItem.type === "PEN") {
-    return tItem.action === uItem.action;
-  }
-  if (tItem.type === "ITEM") {
-    return tItem.item === uItem.item;
-  }
-  if (tItem.type === "ITEM_MOVE") {
-    const signX = Math.sign(tItem.dx || 0) === Math.sign(uItem.dx || 0);
-    const signY = Math.sign(tItem.dy || 0) === Math.sign(uItem.dy || 0);
-    return (!tItem.item || tItem.item === uItem.item) && signX && signY;
-  }
-  return true;
-}
-
-function checkTraceMatch(targetTrace, userTrace) {
-  if (!targetTrace || targetTrace.length === 0) return true;
-  if (!userTrace || userTrace.length === 0) return false;
-
-  // 模範解答内の「最後の PEN UP」のインデックスを取得（末尾のPEN UPは任意とする）
-  const lastPenUpIdx = targetTrace.reduce(
-    (last, item, idx) => (item.type === "PEN" && item.action === "UP" ? idx : last),
-    -1
-  );
-
-  let uIdx = 0;
-  for (let tIdx = 0; tIdx < targetTrace.length; tIdx++) {
-    const tItem = targetTrace[tIdx];
-
-    // 描き終わりの PEN UP は、ユーザー側になくても手順一致とみなす
-    if (tIdx === lastPenUpIdx) {
-      const userHasPenUp = userTrace.some((u) => u.type === "PEN" && u.action === "UP");
-      if (!userHasPenUp) {
-        continue;
-      }
-    }
-
-    let found = false;
-    for (let i = uIdx; i < userTrace.length; i++) {
-      const uItem = userTrace[i];
-      if (matchTraceItem(tItem, uItem)) {
-        found = true;
-        uIdx = i + 1;
-        break;
-      }
-    }
-
-    if (!found) return false;
-  }
-  return true;
-}
-
-function diagnoseFailureReason({ challenge, rawUserCode, currentState, targetState, userTrace }) {
-  const hints = [];
-
-  if (challenge.kind === "joy" && currentState.emotion !== "JOY") {
-    hints.push("ピクトグラムの感情が「喜び（JOY）」になっていません。EMOTION JOY を使ってみましょう。");
-  } else if (challenge.kind === "sad" && currentState.emotion !== "SAD") {
-    hints.push("ピクトグラムの感情が「悲しみ（SAD）」になっていません。EMOTION SAD を使ってみましょう。");
-  } else if (challenge.kind === "angry" && currentState.emotion !== "ANGRY") {
-    hints.push("ピクトグラムの感情が「怒り（ANGRY）」になっていません。EMOTION ANGRY を使ってみましょう。");
-  } else if (challenge.kind === "surprise" && currentState.emotion !== "SURPRISE") {
-    hints.push("ピクトグラムの感情が「驚き（SURPRISE）」になっていません。EMOTION SURPRISE を使ってみましょう。");
-  } else if (challenge.kind === "speech" && !/(^|\n)\s*SP\s+"/i.test(rawUserCode)) {
-    hints.push("セリフ（吹き出し）が表示されていません。SP \"セリフ\" を指定してみましょう。");
-  }
-
-  if (targetState) {
-    if (targetState.emotion && currentState.emotion !== targetState.emotion) {
-      const emoMap = { JOY: "喜び", SAD: "悲しみ", ANGRY: "怒り", SURPRISE: "驚き", NORMAL: "普通" };
-      hints.push(`感情が目標（${emoMap[targetState.emotion] || targetState.emotion}）になっていません。EMOTION命令を確認しましょう。`);
-    }
-
-    if (targetState.trace && targetState.trace.length > 0) {
-      // 感情とセリフの順序違いのチェック
-      const uTrace = userTrace || [];
-      const tEmoIdx = targetState.trace.findIndex((t) => t.type === "EMOTION");
-      const tSpkIdx = targetState.trace.findIndex((t) => t.type === "SPEAK");
-      const uEmoIdx = uTrace.findIndex((u) => u.type === "EMOTION");
-      const uSpkIdx = uTrace.findIndex((u) => u.type === "SPEAK");
-      if (tEmoIdx >= 0 && tSpkIdx >= 0 && uEmoIdx >= 0 && uSpkIdx >= 0) {
-        if (tEmoIdx < tSpkIdx && uEmoIdx > uSpkIdx) {
-          hints.push("命令の順番が違います。セリフを言う前に感情（EMOTION）を変えてみましょう。");
-        } else if (tEmoIdx > tSpkIdx && uEmoIdx < uSpkIdx) {
-          hints.push("命令の順番が違います。感情を変える前にセリフ（SP）を表示してみましょう。");
-        }
-      }
-
-      const targetHasMove = targetState.trace.some((t) => t.type === "MOVE");
-      const userHasMove = /M\s|MW\s/i.test(rawUserCode);
-      if (targetHasMove && !userHasMove) {
-        hints.push("途中の移動（M / MW命令）が実行されていません。ピクトグラムを移動させてみましょう。");
-      }
-
-      const targetHasRotate = targetState.trace.some((t) => t.type === "ROTATE");
-      const userHasRotate = /R\s|RW\s/i.test(rawUserCode);
-      if (targetHasRotate && !userHasRotate) {
-        hints.push("部位の回転（R / RW命令）が実行されていません。身体を回転させてみましょう。");
-      }
-
-      const targetSpeaks = targetState.trace.filter((t) => t.type === "SPEAK");
-      const userHasSpeak = /(^|\n)\s*SP\s+"/i.test(rawUserCode);
-      if (targetSpeaks.length > 0) {
-        if (!userHasSpeak) {
-          hints.push("セリフ（吹き出し）が表示されていません。SP \"セリフ\" を指定してみましょう。");
-        } else {
-          const expectedSpeaks = targetSpeaks.map((s) => `「${s.text}」`).join("、");
-          hints.push(`セリフの内容が目標と合っているか確認してください。（目標: ${expectedSpeaks}）`);
-        }
-      }
-    }
-
-    if (targetState.pose && currentState.pose) {
-      const diffParts = [];
-      const partNamesJp = {
-        BODY: "体(BODY)",
-        LUA: "左腕・左上腕(LUA)",
-        LLA: "左ひじ・左前腕(LLA)",
-        RUA: "右腕・右上腕(RUA)",
-        RLA: "右ひじ・右前腕(RLA)",
-        LUL: "左脚・左上腿(LUL)",
-        LLL: "左ひざ・左下腿(LLL)",
-        RUL: "右脚・右上腿(RUL)",
-        RLL: "右ひざ・右下腿(RLL)",
-      };
-      for (const part of Object.keys(partNamesJp)) {
-        const uAngle = currentState.pose[part] || 0;
-        const tAngle = targetState.pose[part] || 0;
-        if (Math.abs(uAngle - tAngle) >= 1) {
-          diffParts.push(partNamesJp[part]);
-        }
-      }
-      if (diffParts.length > 0) {
-        hints.push(`ピクトグラムのポーズ（角度）が目標と違います。特に 【${diffParts.slice(0, 3).join("、")}】 の角度を確認してみましょう。`);
-      }
-    }
-  }
-
-  if (hints.length === 0) {
-    return challenge.failure || "目標の動作やコード内容と一致していません。命令の種類や順序をもう一度確認してみましょう。";
-  }
-  return `💡 ヒント:\n・` + hints.join("\n・");
-}
-
 async function evaluateCurrentChallenge() {
   const challenge = CHALLENGES[currentChallengeIndex];
   if (!challenge) return;
@@ -895,21 +724,17 @@ async function evaluateCurrentChallenge() {
     return;
   }
 
-  let passed = false;
   const rawUserCode = codeInput.value || "";
-  const normUserCode = normalizeCode(rawUserCode).replace(/\s+/g, "");
 
-  // 正解サンプルコードが存在する場合、非同期なしシミュレーションで目標の最終状態・トレースを算出
+  // 正解サンプルコードが存在する場合、非同期なしシミュレーションで目標の最終状態・トレース・描画線分を算出
   let targetState = null;
-  let normSampleCode = "";
   if (challenge.sample) {
     try {
       targetState = await Interpreter.simulate(challenge.sample);
     } catch (e) {}
-    normSampleCode = normalizeCode(challenge.sample).replace(/\s+/g, "");
   }
 
-  // ユーザーコードのシミュレーション（エラー検出含む）
+  // ユーザーコードのシミュレーション（エラー検出・線分/REPEAT情報含む）
   let userSim = null;
   let userSimError = null;
   try {
@@ -926,89 +751,24 @@ async function evaluateCurrentChallenge() {
     return;
   }
 
-  const userTrace = userSim ? userSim.trace : (interpreter.executionTrace || []);
-
-  // 1. ポーズ（回転角度）と感情、アイテム、移動の状態一致チェック
-  let isStateMatched = false;
-  if (targetState && currentState.pose) {
-    // 模範解答に PEN UP があり、ユーザーが PEN UP していない場合は BODY角度の差を許容
-    const targetHasPenUp = targetState.trace && targetState.trace.some((t) => t.type === "PEN" && t.action === "UP");
-    const userHasPenUp = userTrace.some((u) => u.type === "PEN" && u.action === "UP");
-    const ignoreBodyAngle = targetHasPenUp && !userHasPenUp;
-
-    const poseKeys = ["BODY", "LUA", "LLA", "RUA", "RLA", "LUL", "LLL", "RUL", "RLL"];
-    const isPoseEqual = poseKeys.every((key) => {
-      if (key === "BODY" && ignoreBodyAngle) return true;
-      const uAngle = currentState.pose[key] || 0;
-      const tAngle = targetState.pose[key] || 0;
-      return Math.abs(uAngle - tAngle) < 1; // 誤差1度未満
-    });
-    const isEmotionEqual = !targetState.emotion || currentState.emotion === targetState.emotion;
-
-    // アイテムの一致チェック
-    let isItemsMatched = true;
-    if (targetState.items && targetState.items.length > 0) {
-      const currentItems = currentState.items || [];
-      if (currentItems.length !== targetState.items.length) {
-        isItemsMatched = false;
-      } else {
-        isItemsMatched = targetState.items.every((tItem) => {
-          return currentItems.some((uItem) => {
-            return uItem.type === tItem.type && Math.abs(uItem.x - tItem.x) < 5 && Math.abs(uItem.y - tItem.y) < 5;
-          });
-        });
-      }
-    }
-
-    // 移動(M/MW)の一致チェック
-    let isMoveMatched = true;
-    const tX = targetState.pose.x || 0;
-    const tY = targetState.pose.y || 0;
-    const uX = currentState.pose.x || 0;
-    const uY = currentState.pose.y || 0;
-    if (Math.abs(tX - uX) >= 5 || Math.abs(tY - uY) >= 5) {
-      isMoveMatched = false;
-    }
-
-    isStateMatched = isPoseEqual && isEmotionEqual && isItemsMatched && isMoveMatched;
-  }
-
-  // 2. 動作ステップ（トレース）の一致チェック（途中の動作スキップを防止）
-  let isTraceMatched = false;
-  if (targetState && targetState.trace && targetState.trace.length > 0) {
-    isTraceMatched = checkTraceMatch(targetState.trace, userTrace);
-  } else {
-    isTraceMatched = true;
-  }
-
-  // 3. 表記ゆれ統一（「体」→「BODY」など）後のコード比較チェック
-  let isCodeMatched = false;
-  if (normSampleCode.length > 0) {
-    isCodeMatched = normUserCode.includes(normSampleCode);
-  }
-
-  // すべての問題で総合自動判定（最終状態一致＋動作手順トレース一致、または正規化コード一致）
-  if (normSampleCode.length > 0) {
-    passed = (isStateMatched && isTraceMatched) || isCodeMatched;
-  } else {
-    passed = true;
-  }
+  const evaluation = evaluateChallengeSubmission({
+    challenge,
+    rawUserCode,
+    currentState,
+    targetState,
+    userSim,
+  });
+  const passed = evaluation.passed;
 
   setChallengeResult(passed ? "できました" : "もう少し", passed ? "pass" : "fail");
   saveCurrentChallengeProgress();
   if (passed) {
     appendConsole(challenge.success || "正解です！お見事です。", "ok");
-    // 教育的アドバイス: 模範解答にPEN UPがあるが、ユーザーコードにない場合
-    if (targetState && targetState.trace) {
-      const targetHasPenUp = targetState.trace.some((t) => t.type === "PEN" && t.action === "UP");
-      const userHasPenUp = userTrace.some((u) => u.type === "PEN" && u.action === "UP");
-      if (targetHasPenUp && !userHasPenUp) {
-        appendConsole("💡 アドバイス: プログラムの最後に「PEN UP」を入れてペンを上げておくと、ピクトグラムが正面を向いてより綺麗な仕上がりになりますよ！", "info");
-      }
+    if (evaluation.advice) {
+      appendConsole(evaluation.advice, "info");
     }
   } else {
-    const feedbackMsg = diagnoseFailureReason({ challenge, rawUserCode, currentState, targetState, userTrace });
-    appendConsole(feedbackMsg, "warn");
+    appendConsole(evaluation.feedback, "warn");
   }
 
   // 同一問題に対する試行回数をカウント＆記録
