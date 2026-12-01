@@ -622,6 +622,7 @@ function recordCurrentChallengeToHistory() {
     diffLabel: diffLabel,
     resultText: resText,
     resultStatus: resStatus,
+    challenge: { ...challenge },
     setIndex: currentChallengeIndex,
     practiceMode: practiceMode,
   });
@@ -2229,7 +2230,7 @@ if (stageEl && coordTooltip) {
       } else {
         let html = '<table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left;">';
         html += '<thead><tr style="border-bottom:2px solid var(--line); color:var(--ink-soft);"><th style="padding:8px 6px;">問題ID</th><th style="padding:8px 6px;">難易度</th><th style="padding:8px 6px;">タイトル</th><th style="padding:8px 6px;">判定</th><th style="padding:8px 6px; text-align:right;">操作</th></tr></thead><tbody>';
-        solvedList.forEach((item) => {
+        solvedList.forEach((item, historyIndex) => {
           let statusBadge = '<span style="color:var(--ink-soft); font-size:11px;">未実行</span>';
           if (item.resultStatus === "pass" || item.resultText.includes("できました")) {
             statusBadge = '<span style="color:#059669; font-weight:700; font-size:12px;">🎉 できました</span>';
@@ -2242,7 +2243,7 @@ if (stageEl && coordTooltip) {
             <td style="padding:8px 6px; font-weight:600; color:var(--ink);">${escapeHtml(item.title)}</td>
             <td style="padding:8px 6px;">${statusBadge}</td>
             <td style="padding:8px 6px; text-align:right;">
-              <button type="button" class="btn ghost btn-jump-challenge" data-index="${item.setIndex}" style="padding:3px 8px; font-size:11px; cursor:pointer;">開く</button>
+              <button type="button" class="btn ghost btn-jump-challenge" data-history-index="${historyIndex}" style="padding:3px 8px; font-size:11px; cursor:pointer;">開く</button>
             </td>
           </tr>`;
         });
@@ -2251,13 +2252,30 @@ if (stageEl && coordTooltip) {
 
         solvedListEl.querySelectorAll(".btn-jump-challenge").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const targetIdx = parseInt(btn.dataset.index, 10);
-            if (!isNaN(targetIdx) && targetIdx >= 0 && targetIdx < CHALLENGES.length) {
-              saveCurrentChallengeProgress();
-              currentChallengeIndex = targetIdx;
-              renderChallenge();
-              closeHistory();
+            const item = solvedList[parseInt(btn.dataset.historyIndex, 10)];
+            if (!item?.challenge) return;
+
+            saveCurrentChallengeProgress();
+            if (item.practiceMode === "default") {
+              practiceMode = "default";
+              practiceDifficulty = null;
+              replaceChallengeSet(defaultPracticeSnapshot?.length ? defaultPracticeSnapshot : DEFAULT_CHALLENGES.map((challenge) => ({ ...challenge })));
+            } else {
+              if (practiceMode === "default") {
+                defaultPracticeSnapshot = CHALLENGES.map((challenge) => ({ ...challenge }));
+                defaultPracticeIndex = currentChallengeIndex;
+              }
+              practiceMode = "community";
+              practiceDifficulty = item.challenge.difficulty || null;
+              replaceChallengeSet([item.challenge]);
             }
+
+            const targetIdx = CHALLENGES.findIndex((challenge) =>
+              (challenge.qid || challenge.id) === item.qid
+            );
+            currentChallengeIndex = targetIdx >= 0 ? targetIdx : 0;
+            renderChallenge();
+            closeHistory();
           });
         });
       }
